@@ -10,6 +10,19 @@ pub enum City {
     Cairo,
     Mansoura,
     Aswan,
+    Giza,
+    Tanta,
+    PortSaid,
+    Suez,
+    Ismailia,
+    Zagazig,
+    Damanhur,
+    Luxor,
+    Assiut,
+    Sohag,
+    Hurghada,
+    SharmElSheikh,
+    Custom,
 }
 
 impl City {
@@ -19,6 +32,19 @@ impl City {
             Self::Cairo => "Cairo",
             Self::Mansoura => "Mansoura",
             Self::Aswan => "Aswan",
+            Self::Giza => "Giza",
+            Self::Tanta => "Tanta",
+            Self::PortSaid => "Port Said",
+            Self::Suez => "Suez",
+            Self::Ismailia => "Ismailia",
+            Self::Zagazig => "Zagazig",
+            Self::Damanhur => "Damanhur",
+            Self::Luxor => "Luxor",
+            Self::Assiut => "Assiut",
+            Self::Sohag => "Sohag",
+            Self::Hurghada => "Hurghada",
+            Self::SharmElSheikh => "Sharm El Sheikh",
+            Self::Custom => "Custom location",
         }
     }
     fn coordinates(self) -> (f64, f64) {
@@ -27,6 +53,19 @@ impl City {
             Self::Cairo => (30.04, 31.24),
             Self::Mansoura => (31.04, 31.38),
             Self::Aswan => (24.09, 32.90),
+            Self::Giza => (30.01, 31.21),
+            Self::Tanta => (30.79, 31.00),
+            Self::PortSaid => (31.27, 32.30),
+            Self::Suez => (29.97, 32.55),
+            Self::Ismailia => (30.60, 32.27),
+            Self::Zagazig => (30.59, 31.50),
+            Self::Damanhur => (31.04, 30.47),
+            Self::Luxor => (25.69, 32.64),
+            Self::Assiut => (27.18, 31.18),
+            Self::Sohag => (26.56, 31.70),
+            Self::Hurghada => (27.26, 33.81),
+            Self::SharmElSheikh => (27.92, 34.33),
+            Self::Custom => Self::Alexandria.coordinates(),
         }
     }
 }
@@ -43,6 +82,7 @@ pub enum HijriLanguage {
 #[serde(default)]
 pub struct Settings {
     pub city: City,
+    pub custom_location: String,
     pub show_hijri: bool,
     pub hijri_language: HijriLanguage,
     pub hijri_adjustment: i32,
@@ -51,7 +91,7 @@ pub struct Settings {
 }
 impl Default for Settings {
     fn default() -> Self {
-        Self { city: City::Alexandria, show_hijri: true, hijri_language: HijriLanguage::English, hijri_adjustment: 0, adjustments: [0; 5] }
+        Self { city: City::Alexandria, custom_location: "31.20, 29.92".into(), show_hijri: true, hijri_language: HijriLanguage::English, hijri_adjustment: 0, adjustments: [0; 5] }
     }
 }
 
@@ -81,11 +121,25 @@ pub fn local_clock(utc: i64) -> String {
 
 pub const NAMES: [&str; 5] = ["الفجر", "الظهر", "العصر", "المغرب", "العشاء"];
 
+/// Latitude and longitude in Egypt, in decimal degrees. Egypt's civil time applies.
+pub fn parse_location(text: &str) -> Option<(f64, f64)> {
+    let (lat, lon) = text.split_once(',')?;
+    let (lat, lon) = (lat.trim().parse::<f64>().ok()?, lon.trim().parse::<f64>().ok()?);
+    ((22.0..=32.0).contains(&lat) && (24.0..=37.0).contains(&lon)).then_some((lat, lon))
+}
+
 impl Settings {
+    pub fn coordinates(&self) -> (f64, f64) {
+        if self.city == City::Custom {
+            parse_location(&self.custom_location).unwrap_or_else(|| City::Alexandria.coordinates())
+        } else {
+            self.city.coordinates()
+        }
+    }
     /// Approximate solar positions, Egyptian twilight angles (19.5/17.5 degrees),
     /// standard Asr shadow length and atmospheric sunset. Values are UTC seconds.
     pub fn schedule(&self, date: Date) -> [(usize, i64); 5] {
-        let (lat, lon) = self.city.coordinates();
+        let (lat, lon) = self.coordinates();
         let n = (date.days() - Date::new(date.y, 1, 1).days()) as f64;
         let year = (Date::new(date.y + 1, 1, 1).days() - Date::new(date.y, 1, 1).days()) as f64;
         let g = std::f64::consts::TAU * n / year;
@@ -130,15 +184,16 @@ pub fn hijri_in(date: Date, adjustment: i32, language: HijriLanguage) -> String 
         d -= length;
         m += 1;
     }
-    let number = format!("{:02}/{:02}/{y}", d + 1, m);
+    const EN: [&str; 12] = ["Muharram", "Safar", "Rabi I", "Rabi II", "Jumada I", "Jumada II", "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah"];
+    const AR: [&str; 12] = ["محرم", "صفر", "ربيع الأول", "ربيع الآخر", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"];
     match language {
-        HijriLanguage::English => format!("{number} AH"),
+        HijriLanguage::English => format!("{} {} {y} AH", d + 1, EN[(m - 1) as usize]),
         HijriLanguage::Arabic => {
-            let digits: String = number.chars().map(|c| match c {
+            let label = format!("{} {} {y} هـ", d + 1, AR[(m - 1) as usize]);
+            label.chars().map(|c| match c {
                 '0'..='9' => char::from_u32('٠' as u32 + c as u32 - '0' as u32).unwrap_or(c),
                 _ => c,
-            }).collect();
-            format!("{digits} هـ")
+            }).collect()
         }
     }
 }
@@ -148,12 +203,12 @@ mod tests {
     use super::*;
     #[test]
     fn hijri_epoch_and_month_rollover() {
-        assert_eq!(hijri_in(Date::new(2024, 7, 8), 0, HijriLanguage::Arabic), "٠١/٠١/١٤٤٦ هـ");
+        assert_eq!(hijri_in(Date::new(2024, 7, 8), 0, HijriLanguage::Arabic), "١ محرم ١٤٤٦ هـ");
         assert_eq!(serde_json::from_str::<Settings>(r#"{"city":"cairo","show_hijri":true}"#).unwrap().hijri_language, HijriLanguage::English);
-        assert_eq!(hijri(Date::new(622, 7, 19), 0), "01/01/1 AH");
-        assert_eq!(hijri(Date::new(622, 8, 18), 0), "01/02/1 AH");
-        assert_eq!(hijri(Date::new(2024, 7, 8), 0), "01/01/1446 AH");
-        assert_eq!(hijri(Date::new(2024, 7, 8), 1), "02/01/1446 AH");
+        assert_eq!(hijri(Date::new(622, 7, 19), 0), "1 Muharram 1 AH");
+        assert_eq!(hijri(Date::new(622, 8, 18), 0), "1 Safar 1 AH");
+        assert_eq!(hijri(Date::new(2024, 7, 8), 0), "1 Muharram 1446 AH");
+        assert_eq!(hijri(Date::new(2024, 7, 8), 1), "2 Muharram 1446 AH");
     }
     #[test]
     fn egypt_summer_clock() {
@@ -162,6 +217,18 @@ mod tests {
         assert_eq!((offset(spring - 1), offset(spring)), (7200, 10800));
         assert_eq!((offset(autumn - 1), offset(autumn)), (10800, 7200));
     }
+    #[test]
+    fn custom_coordinates_and_month_names() {
+        assert_eq!(parse_location("30.04, 31.24"), Some((30.04, 31.24)));
+        assert_eq!(parse_location("NaN, 31"), None);
+        assert_eq!(parse_location("51, -1"), None);
+        let s = Settings { city: City::Custom, custom_location: "30.04, 31.24".into(), ..Settings::default() };
+        assert_eq!(s.coordinates(), City::Cairo.coordinates());
+        let date = Date::new(622, 7, 19).add(177);
+        assert_eq!(hijri(date, 0), "1 Rajab 1 AH");
+        assert_eq!(hijri_in(date, 0, HijriLanguage::Arabic), "١ رجب ١ هـ");
+    }
+
     #[test]
     fn next_prayer_rolls_over() {
         for city in [City::Alexandria, City::Cairo, City::Mansoura, City::Aswan] {

@@ -129,6 +129,7 @@ pub enum Field {
     Timer,
     WifiPassword,
     Town,
+    PrayerLocation,
     Github,
     Calendar,
     /// A file or address with limits.
@@ -280,6 +281,7 @@ pub enum Act {
     Town(Town),
     Set(Change),
     Autostart(bool),
+    WindowsBanners(bool),
     /// Copy this program to the user's programs and go on from there.
     Install,
     /// Write the settings into a file of the user's choice, or take them from one.

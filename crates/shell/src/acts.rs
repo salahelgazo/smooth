@@ -539,6 +539,16 @@ impl App {
                 self.set(|c| c.weather.town = Some(t));
             }
             Act::Set(f) => self.set(|c| f(c)),
+            Act::WindowsBanners(restore) => {
+                if !restore && (!self.st.cfg.alerts.in_pill || self.st.cfg.alerts.do_not_disturb || self.st.notes_denied) {
+                    self.say("Enable pill notifications first", "Allow Windows notification access and turn Smooth Do not disturb off.");
+                } else {
+                    match windows_banners(restore) {
+                        Ok((changed, failed)) => self.say(if restore { "Windows banners restored" } else { "Windows banners updated" }, &format!("{changed} changed; {failed} failed. Sign out and back in if needed.")),
+                        Err(e) => self.say("Windows banners unchanged or partially updated", &e),
+                    }
+                }
+            }
             Act::Autostart(on) => {
                 if let Err(e) = crate::install::set_autostart(on) {
                     self.say(tr("That did not work"), &e.message());
@@ -809,7 +819,7 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Words | Field::Font | Field::Github => self.set_field(None),
+            Field::Name | Field::Words | Field::Font | Field::Github | Field::PrayerLocation => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -818,6 +828,14 @@ impl App {
         let t = self.st.draft(f).trim().to_string();
         match f {
             Field::Name => self.set(|c| c.general.name = t),
+            Field::PrayerLocation => {
+                if smooth_core::prayer::parse_location(&t).is_some() {
+                    self.set(|c| c.prayer.custom_location = t);
+                } else {
+                    self.st.drafts.insert(f, TextBox::new(&self.st.cfg.prayer.custom_location));
+                    self.say("Invalid location", "Use latitude, longitude in decimal degrees within Egypt.");
+                }
+            }
             Field::Words => self.set(|c| c.pill.words = t),
             Field::Font => self.set(|c| c.look.font = t),
             Field::Github => {
@@ -853,4 +871,64 @@ impl App {
         let old = self.st.now - 90 * 86400;
         self.st.own.retain(|e| e.start > old);
     }
+}
+
+/// Apply only the per-app Windows banner setting. Do not disable delivery or change
+/// Notification Center. Save originals before any write; a second Apply adds new senders.
+fn windows_banners(restore: bool) -> Result<(usize, usize), String> {
+    use std::collections::BTreeMap;
+    use windows::Win32::System::Registry::HKEY_CURRENT_USER;
+    const ROOT: &str = r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
+    const VALUE: &str = "ShowBanner";
+    let file = crate::app::file("windows-banner-backup.json");
+    let mut saved: BTreeMap<String, Option<u32>> = match std::fs::read(&file) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string())?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
+        Err(e) => return Err(e.to_string()),
+    };
+    let valid = |key: &str| !key.is_empty() && !key.contains('\\') && !key.contains('\0');
+    if !saved.keys().all(|key| valid(key)) {
+        return Err("Invalid banner backup; no settings changed.".into());
+    }
+    let keys = util::reg_keys(HKEY_CURRENT_USER, ROOT);
+    let mut changed = 0;
+    let mut failed = 0;
+    let path = |key: &str| format!("{ROOT}\\{key}");
+    if restore {
+        for key in saved.keys().cloned().collect::<Vec<_>>() {
+            let p = path(&key);
+            if !keys.contains(&key) || util::reg_u32(HKEY_CURRENT_USER, &p, VALUE) != Some(0) {
+                // Don't undo an independent change made since Apply or recreate removed apps.
+                saved.remove(&key);
+                continue;
+            }
+            let ok = match saved[&key] {
+                Some(v) => util::reg_set_u32(HKEY_CURRENT_USER, &p, VALUE, v).is_ok(),
+                None => {
+                    util::reg_delete(HKEY_CURRENT_USER, &p, VALUE);
+                    util::reg_bytes(HKEY_CURRENT_USER, &p, VALUE).is_none()
+                }
+            };
+            if ok { saved.remove(&key); changed += 1; } else { failed += 1; }
+        }
+    } else {
+        let mut plan = Vec::new();
+        for key in keys.iter().filter(|key| valid(key)) {
+            let p = path(key);
+            let old = util::reg_u32(HKEY_CURRENT_USER, &p, VALUE);
+            if old == Some(0) || (old.is_none() && util::reg_bytes(HKEY_CURRENT_USER, &p, VALUE).is_some()) {
+                continue;
+            }
+            saved.entry(key.clone()).or_insert(old);
+            plan.push(p);
+        }
+        let bytes = serde_json::to_vec_pretty(&saved).map_err(|e| e.to_string())?;
+        smooth_core::store::write_atomic(&file, &bytes).map_err(|e| e.to_string())?;
+        for p in plan {
+            if util::reg_set_u32(HKEY_CURRENT_USER, &p, VALUE, 0).is_ok() { changed += 1; } else { failed += 1; }
+        }
+    }
+    let bytes = serde_json::to_vec_pretty(&saved).map_err(|e| e.to_string())?;
+    smooth_core::store::write_atomic(&file, &bytes).map_err(|e| e.to_string())?;
+    Ok((changed, failed))
 }

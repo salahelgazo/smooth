@@ -521,7 +521,16 @@ fn islands(l: &mut List) {
     if cfg.bar.zone(Island::Prayer).is_some() {
         use smooth_core::prayer::City;
         l.section("Prayer times");
-        l.pick("Prayer city", "Egyptian calculation · estimated", picks!(cfg.prayer.city, prayer.city; "Alexandria" => City::Alexandria, "Cairo" => City::Cairo, "Mansoura" => City::Mansoura, "Aswan" => City::Aswan));
+        l.note(&format!("Selected: {}", cfg.prayer.city.name()));
+        l.pick("Major cities", "Egyptian calculation · estimated", picks!(cfg.prayer.city, prayer.city; "Alexandria" => City::Alexandria, "Cairo" => City::Cairo, "Giza" => City::Giza, "Mansoura" => City::Mansoura));
+        l.pick("Delta", "", picks!(cfg.prayer.city, prayer.city; "Tanta" => City::Tanta, "Zagazig" => City::Zagazig, "Damanhur" => City::Damanhur));
+        l.pick("Canal", "", picks!(cfg.prayer.city, prayer.city; "Port Said" => City::PortSaid, "Suez" => City::Suez, "Ismailia" => City::Ismailia));
+        l.pick("Upper Egypt", "", picks!(cfg.prayer.city, prayer.city; "Assiut" => City::Assiut, "Sohag" => City::Sohag, "Luxor" => City::Luxor, "Aswan" => City::Aswan));
+        l.pick("Red Sea", "", picks!(cfg.prayer.city, prayer.city; "Hurghada" => City::Hurghada, "Sharm El Sheikh" => City::SharmElSheikh));
+        l.button("Custom location", "Enter coordinates for any location in Egypt", "Choose", Act::Set(Rc::new(|c| c.prayer.city = City::Custom)));
+        if cfg.prayer.city == City::Custom {
+            l.field("Latitude, longitude", "Decimal degrees, e.g. 30.04, 31.24", Field::PrayerLocation, "30.04, 31.24");
+        }
     }
     l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
     l.section(island_name(Island::Status));
@@ -735,8 +744,10 @@ fn alerts(l: &mut List) {
     if st.notes_denied {
         l.button(tr("Windows is not sharing notifications"), tr("Allow access in Windows settings"), tr("Open settings"), Act::Url("ms-settings:privacy-notifications".into()));
     }
+    l.button("Show notifications only in the pill", "Hide native banners for registered apps; keep notification history", "Apply", Act::WindowsBanners(false));
+    l.button("Restore Windows banners", "Restore the previous banner settings", "Restore", Act::WindowsBanners(true));
     l.button("Windows notification banners", "Turn off app banners; keep Notification center on", tr("Open settings"), Act::Url("ms-settings:notifications".into()));
-    l.note("For Discord, enable Desktop Notifications in Discord and keep Windows notifications enabled. To avoid Windows pop-ups for all apps, use Windows Do not disturb with no priority exceptions. Keep Smooth Do not disturb off.");
+    l.note("This changes only ShowBanner for registered Windows senders and saves a backup. Apply again for new apps. Windows may require sign-out and sign-in to pick up changes. Keep Windows notifications and Discord Desktop Notifications enabled. Some system or app-owned pop-ups may remain.");
 }
 
 fn keys(l: &mut List) {
