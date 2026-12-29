@@ -238,3 +238,12 @@ The program is free software under the [GNU GPL, version 3](LICENSE). `motion`, 
 MIT or Apache 2.0. Weather data by [Open-Meteo](https://open-meteo.com), CC BY 4.0.
 
 Smooth is an independent project, not affiliated with or endorsed by Microsoft. Windows is a trademark of Microsoft.
+
+
+## Custom fork — Hijri calendar and prayer times
+
+This fork adds a weekday-independent dual Gregorian/Hijri date display to the clock and a separate Prayer times island, with an Arabic prayer name and an HH:MM countdown. Click the island to view today's five prayers. The countdown updates every minute and finds the next day's Fajr after Isha.
+
+In Settings → Islands, select Alexandria (default), Cairo, Mansoura, or Aswan; turn the prayer island off or move it as desired. In Clock and status you can disable the Hijri date or adjust it by one day to match the local sighting. The countdown is calculated offline for Egypt using approximate solar positions and Egyptian twilight angles; verify against the local official prayer timetable. The civil Hijri calendar can differ from moon sighting. If needed, the `[prayer]` section of config.toml supports minute corrections `adjustments = [0, 0, 0, 0, 0]` for Fajr, Dhuhr, Asr, Maghrib and Isha.
+
+This is an unofficial modification; the original Smooth project is at https://github.com/fursonek/smooth. An official upstream update may replace the customization. Use `smooth.exe --try` to preview safely before replacing your taskbar.

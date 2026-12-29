@@ -8,6 +8,7 @@ use smooth_core::bluetooth::{rings, DeviceKind};
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Ai, AtRest, Count, Detail, DiskShows, Edge, Island, Percentage, Status, Symbol};
 use smooth_core::date::{countdown, minutes, Date};
+use smooth_core::prayer;
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, span, tr};
 use smooth_core::stash::StashKind;
@@ -96,6 +97,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
             // A number alone says neither which limit it is nor whether that much is used or left.
             Island::Ai => Some(s.detail.clone()).filter(|d| !d.is_empty()),
             Island::ShowDesktop => Some(s.label.clone()),
+            Island::Prayer => Some(s.detail.clone()),
             Island::Pill if st.cfg.pill.at_rest == AtRest::Dot && st.pill() == Pill::Idle => Some(s.label.clone()),
             _ => None,
         };
@@ -130,6 +132,7 @@ fn detail(st: &State, i: Island) -> String {
             all.join(", ")
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Prayer => { let (i, t) = st.cfg.prayer.next(utc(st)); format!("{} · {} · {}", prayer::NAMES[i], prayer::local_clock(t), st.cfg.prayer.city.name()) },
         Island::Pill if st.pill() == Pill::Idle => match &st.weather {
             Some(w) if st.cfg.pill.at_rest == AtRest::Weather => format!("{}, {}", degrees(st, w.temp), super::widgets::sky_name(w.sky)),
             _ => resting(st),
@@ -174,6 +177,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
+        Island::Prayer => Some(("Prayer times".into(), Act::Toggle(What::Widget(i)))), 
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Status | Island::Apps | Island::Tray => None,
     }
@@ -456,8 +460,21 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 return;
             }
             let long = smooth_core::i18n::long_date(day);
-            chunk(f, tr("Home"), format!("{long}, {}", st.clock(minutes(st.now))), Some(smooth_core::i18n::capital(&long)), Act::Toggle(What::Home), &mut |f| {
+            let hijri = prayer::hijri(day, st.cfg.prayer.hijri_adjustment);
+            let dual_date = st.cfg.prayer.show_hijri && !date.is_empty();
+            let tip = if dual_date { format!("{} · {}", smooth_core::i18n::capital(&long), hijri) } else { smooth_core::i18n::capital(&long) };
+            chunk(f, tr("Home"), format!("{tip}, {}", st.clock(minutes(st.now))), Some(tip), Act::Toggle(What::Home), &mut |f| {
                 let (time, like) = (st.bar_clock(st.now), st.bar_clock(20 * 3600));
+                if dual_date {
+                    let greg = format!("{:02}/{:02}/{:04}", day.d, day.m, day.y);
+                    let w = f.wide(&greg, 11.5, 600).max(f.wide(&hijri, 10.5, 400)).max(83.0).ceil() + 2.0;
+                    f.add(w, |ui, r| {
+                        ui.center(&greg, rect(r.x, r.cy() - 16.0, r.w, 16.0), 11.5, 600, c.text);
+                        ui.center(&hijri, rect(r.x, r.cy() + 1.0, r.w, 14.0), 10.5, 400, c.dim);
+                    });
+                    if clock { f.gap(8.0); f.sized(&time, &like, 13.5, 600, c.text); }
+                    return;
+                }
                 if !clock {
                     return f.text(&date, 13.0, 400, c.dim);
                 }
@@ -481,6 +498,18 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     }
     f.gap(10.0);
     match i {
+        Island::Prayer => {
+            let now = utc(st);
+            let (i, t) = st.cfg.prayer.next(now);
+            let left = prayer::remaining(t - now);
+            f.icon(g::CLOCK, 16.0, c.accent);
+            f.gap(7.0);
+            let w = prayer::NAMES.iter().map(|name| f.wide(name, 12.0, 600)).fold(f.wide("88:88", 13.0, 600), f32::max).ceil() + 3.0;
+            f.add(w, |ui, r| {
+                ui.center(prayer::NAMES[i], rect(r.x, r.cy() - 17.0, r.w, 16.0), 12.0, 600, c.text);
+                ui.center(&left, rect(r.x, r.cy(), r.w, 17.0), 13.0, 600, c.accent);
+            });
+        }
         Island::Memory => {
             let s = &st.stats;
             let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };

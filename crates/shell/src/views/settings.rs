@@ -302,6 +302,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
+        Island::Prayer => "Prayer times"
     }
 }
 
@@ -517,6 +518,11 @@ fn islands(l: &mut List) {
             l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
         }
     }
+    if cfg.bar.zone(Island::Prayer).is_some() {
+        use smooth_core::prayer::City;
+        l.section("Prayer times");
+        l.pick("Prayer city", "Egyptian calculation · estimated", picks!(cfg.prayer.city, prayer.city; "Alexandria" => City::Alexandria, "Cairo" => City::Cairo, "Mansoura" => City::Mansoura, "Aswan" => City::Aswan));
+    }
     l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
     l.section(island_name(Island::Status));
     let symbol = |l: &mut List, name: &str, s: Symbol| {
@@ -530,6 +536,10 @@ fn islands(l: &mut List) {
     }
     let widest = DateShows::ALL.iter().map(|d| l.ui.p.measure(&date_name(st, *d), 13.0, 600)).fold(0.0, f32::max);
     l.select(tr("Date"), "", &date_name(st, cfg.status.date), widest, Menu::Date);
+    l.toggle("Hijri date", "Beside the Gregorian date", cfg.prayer.show_hijri, |c| c.prayer.show_hijri ^= true);
+    if cfg.prayer.show_hijri {
+        l.pick("Hijri adjustment", "Match the local moon-sighting date", picks!(cfg.prayer.hijri_adjustment, prayer.hijri_adjustment; "-1" => -1, "0" => 0, "+1" => 1));
+    }
     if clock && cfg.status.date != DateShows::Off {
         l.toggle(tr("Date below the time"), "", cfg.status.two_lines, |c| c.status.two_lines ^= true);
     }

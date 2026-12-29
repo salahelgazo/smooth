@@ -32,6 +32,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) }).min(max)),
             Island::Github => (400.0, 260.0),
+            Island::Prayer => (320.0, 300.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Apps => {
@@ -68,6 +69,25 @@ pub fn draw(ui: &mut Ui, w: &What) {
         _ => return,
     };
     match i {
+        Island::Prayer => {
+            use smooth_core::prayer;
+            let now = utc(st);
+            let cfg = &st.cfg.prayer;
+            let next = cfg.next(now);
+            title(ui, &mut a, "Prayer times", cfg.city.name());
+            let r = a.cut_top(46.0);
+            ui.card(r);
+            ui.center(prayer::NAMES[next.0], rect(r.x + 12.0, r.y + 3.0, r.w - 24.0, 18.0), 13.0, 600, c.text);
+            ui.center(&prayer::remaining(next.1 - now), rect(r.x, r.y + 21.0, r.w, 21.0), 18.0, 600, c.accent);
+            a.cut_top(7.0);
+            for (i, t) in cfg.schedule(prayer::egypt_date(now)) {
+                let mut r = a.cut_top(29.0);
+                let color = if t == next.1 { c.accent } else { c.text };
+                ui.right(prayer::NAMES[i], r.cut_right(120.0), 13.0, 600, color);
+                ui.text(&prayer::local_clock(t), r, 13.0, 600, color);
+            }
+            ui.center("Egyptian calculation · estimated", a.cut_top(22.0), 11.0, 400, c.dim);
+        }
         Island::Memory => {
             let s = &st.stats;
             let v = if s.mem_total > 0 { s.mem_used as f32 / s.mem_total as f32 } else { 0.0 };

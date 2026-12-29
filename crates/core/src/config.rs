@@ -127,6 +127,7 @@ pub enum Island {
     Wallpaper,
     Tray,
     ShowDesktop,
+    Prayer,
 }
 
 impl Island {
@@ -144,6 +145,7 @@ impl Island {
         Island::Wallpaper,
         Island::Tray,
         Island::ShowDesktop,
+        Island::Prayer,
     ];
     /// The pill, the apps and the clock are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
@@ -218,6 +220,7 @@ pub struct Config {
     pub pill: PillCfg,
     pub home: Home,
     pub weather: WeatherCfg,
+    pub prayer: crate::prayer::Settings,
     pub search: SearchCfg,
     pub alerts: Alerts,
     pub games: Games,
@@ -770,7 +773,7 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
-            order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
+            order: vec![Disk, Memory, Cpu, Prayer, Status, Pill, Apps, Ai],
             left: vec![],
             right: vec![],
             locked: false,
@@ -899,6 +902,7 @@ impl Config {
             pill: section(&t, "pill"),
             home: section(&t, "home"),
             weather: section(&t, "weather"),
+            prayer: section(&t, "prayer"),
             search: section(&t, "search"),
             alerts: section(&t, "alerts"),
             games: section(&t, "games"),
@@ -957,11 +961,16 @@ impl Config {
     }
     pub fn load(path: &Path) -> Config {
         let Some(t) = crate::store::read(path) else { return Config::default() };
-        if t.parse::<toml::Table>().is_err() {
-            // A slip made by hand would otherwise be lost for good with the next change.
-            let _ = std::fs::copy(path, path.with_extension("broken.toml"));
+        let mut cfg = Config::parse(&t);
+        match t.parse::<toml::Table>() {
+            Err(_) => { let _ = std::fs::copy(path, path.with_extension("broken.toml")); }
+            Ok(table) if !table.contains_key("prayer") && cfg.bar.zone(Island::Prayer).is_none() => {
+                let zone = cfg.bar.zone(Island::Status).unwrap_or_default();
+                cfg.bar.put(Island::Prayer, Some(zone));
+            }
+            _ => {}
         }
-        Config::parse(&t)
+        cfg
     }
     /// What the settings file says.
     pub fn text(&self) -> std::io::Result<String> {
@@ -1150,17 +1159,17 @@ mod tests {
         b.put(Github, Some(Zone::Middle));
         b.toggle_tray_pin("app:chat:1");
         b.arrange(Layout::Windows);
-        assert_eq!((&b.left[..], &b.order[..], &b.right[..]), (&[Apps][..], &[Pill][..], &[Disk, Memory, Cpu, Ai, Github, Tray, Status, ShowDesktop][..]));
+        assert_eq!((&b.left[..], &b.order[..], &b.right[..]), (&[Apps][..], &[Pill][..], &[Disk, Memory, Cpu, Prayer, Ai, Github, Tray, Status, ShowDesktop][..]));
         // Choosing it again leaves alone what was moved since.
         b.right.swap(0, 1);
         b.arrange(Layout::Windows);
         assert_eq!((b.layout(), b.right[0]), (Some(Layout::Windows), Memory));
         b.arrange(Layout::Middle);
-        assert_eq!((&b.left[..], &b.order[..], &b.right[..]), (&[][..], &[Memory, Disk, Cpu, Github, Tray, Status, Pill, Apps, Ai][..], &[ShowDesktop][..]));
+        assert_eq!((&b.left[..], &b.order[..], &b.right[..]), (&[][..], &[Memory, Disk, Cpu, Prayer, Github, Tray, Status, Pill, Apps, Ai][..], &[ShowDesktop][..]));
         b.put(Status, Some(Zone::Right));
         assert_eq!(b.layout(), None);
         b.reset_layout();
-        assert_eq!((&b.left[..], &b.order[..], &b.right[..]), (&[][..], &[Disk, Memory, Cpu, Tray, Status, Pill, Apps, Ai][..], &[][..]));
+        assert_eq!((&b.left[..], &b.order[..], &b.right[..]), (&[][..], &[Disk, Memory, Cpu, Prayer, Tray, Status, Pill, Apps, Ai][..], &[][..]));
     }
     #[test]
     fn a_bar_on_some_screens() {

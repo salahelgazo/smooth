@@ -6,6 +6,7 @@ pub mod calc;
 pub mod codes;
 pub mod config;
 pub mod date;
+pub mod prayer;
 pub mod downloads;
 pub mod edit;
 pub mod feeds;

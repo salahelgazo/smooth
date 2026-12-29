@@ -1,0 +1,57 @@
+name: Build Smooth Hijri and Prayer
+on:
+  push:
+    branches: [hijri-prayer-times]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: smooth-hijri-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup update stable --no-self-update
+      - name: Test core
+        run: cargo test --locked -p smooth-core
+      - name: Build Windows x64
+        run: cargo build --locked --release -p smooth-shell
+      - name: Verify binary and create package
+        shell: pwsh
+        run: |
+          & target/release/smooth.exe --version
+          if ($LASTEXITCODE -ne 0) { throw "Version check failed" }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item target/release/smooth.exe out/smooth.exe
+          $hash = (Get-FileHash out/smooth.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  smooth.exe" | Set-Content -Encoding ascii out/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smooth-hijri-prayer-x64
+          path: out/
+          if-no-files-found: error
+  release:
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: smooth-hijri-prayer-x64
+          path: out
+      - name: Verify and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: hijri-prayer-${{ github.run_number }}-${{ github.run_attempt }}
+          TARGET: ${{ github.sha }}
+        run: |
+          (cd out && sha256sum -c SHA256SUMS.txt)
+          gh release create "$RELEASE_TAG" out/smooth.exe out/SHA256SUMS.txt --target "$TARGET" --title "Smooth - Hijri and Prayer (Windows x64)" --notes "Custom build from this fork. Includes the civil Hijri calendar and estimated offline Egyptian prayer times. Source code is available at this release tag. Try with --try before replacing the Windows taskbar."
