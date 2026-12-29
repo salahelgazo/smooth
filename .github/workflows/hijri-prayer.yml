@@ -23,14 +23,13 @@ jobs:
       - name: Build Windows x64
         run: cargo build --locked --release -p smooth-shell
       - name: Verify binary and create package
-        shell: pwsh
+        shell: bash
         run: |
-          & target/release/smooth.exe --version
-          if ($LASTEXITCODE -ne 0) { throw "Version check failed" }
-          New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item target/release/smooth.exe out/smooth.exe
-          $hash = (Get-FileHash out/smooth.exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  smooth.exe" | Set-Content -Encoding ascii out/SHA256SUMS.txt
+          test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth 0.6.1"
+          ! grep -aqi vcruntime140 target/release/smooth.exe
+          mkdir -p out
+          cp target/release/smooth.exe out/smooth.exe
+          (cd out && sha256sum smooth.exe > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: smooth-hijri-prayer-x64
