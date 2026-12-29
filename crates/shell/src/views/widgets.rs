@@ -77,8 +77,9 @@ pub fn draw(ui: &mut Ui, w: &What) {
             title(ui, &mut a, "Prayer times", cfg.city.name());
             let r = a.cut_top(46.0);
             ui.card(r);
-            ui.center(prayer::NAMES[next.0], rect(r.x + 12.0, r.y + 3.0, r.w - 24.0, 18.0), 13.0, 600, c.text);
-            ui.center(&prayer::remaining(next.1 - now), rect(r.x, r.y + 21.0, r.w, 21.0), 18.0, 600, c.accent);
+            let half = r.w / 2.0;
+            ui.center(prayer::NAMES[next.0], rect(r.x, r.y, half, r.h), 14.0, 600, c.text);
+            ui.center(&prayer::remaining(next.1 - now), rect(r.x + half, r.y, half, r.h), 18.0, 600, c.accent);
             a.cut_top(7.0);
             for (i, t) in cfg.schedule(prayer::egypt_date(now)) {
                 let mut r = a.cut_top(29.0);

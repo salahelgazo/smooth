@@ -493,6 +493,7 @@ pub struct State {
     pub notes: Vec<os::notify::Note>,
     pub notes_denied: bool,
     pub toast: Option<Toast>,
+    pub pending_toasts: VecDeque<os::notify::Note>,
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
     pub code: Option<Code>,
@@ -650,6 +651,7 @@ impl State {
             notes: vec![],
             notes_denied: false,
             toast: None,
+            pending_toasts: VecDeque::new(),
             code: None,
             shot: None,
             volume_until: None,

@@ -59,7 +59,7 @@ pub enum Cmd {
 
 /// How long to wait before looking again when there is something to wait for, and when there is not.
 const TURN: Duration = Duration::from_millis(1500);
-const IDLE: Duration = Duration::from_secs(60);
+const IDLE: Duration = Duration::from_secs(10);
 
 /// Windows counts tenths of a microsecond since 1601.
 const SECOND: i64 = 10_000_000;
@@ -156,6 +156,13 @@ fn ask(n: &UserNotification) -> Result<Note> {
 fn still_gone(gone: &mut HashSet<u32>, present: &[u32]) {
     // Once Windows forgets one, so do we, so a later notification may reuse its id.
     gone.retain(|id| present.contains(id));
+}
+
+/// New entries, including a toast that an app updates in place.
+fn new_ids(previous: &[Note], current: &[Note]) -> Vec<u32> {
+    current.iter().filter(|n| previous.iter().find(|old| old.id == n.id).is_none_or(|old|
+        old.at != n.at || old.title != n.title || old.body != n.body || old.aumid != n.aumid
+    )).map(|n| n.id).collect()
 }
 
 /// Windows tells when something is written to the folder of the list, so nobody has to go and see. If it does not, this
@@ -277,7 +284,7 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
             now.sort_by_key(|n| std::cmp::Reverse((n.at, n.id)));
             let ids: HashSet<u32> = now.iter().map(|n| n.id).collect();
             // What was there before we started is not news.
-            let new = seen.as_ref().map_or(vec![], |s| ids.difference(s).copied().collect());
+            let new = seen.as_ref().map_or_else(Vec::new, |_| new_ids(&last, &now));
             seen = Some(ids);
             // Even if there is nothing, now that it may be read.
             if std::mem::take(&mut denied) || now != last {
@@ -320,6 +327,16 @@ mod tests {
         }
         let all = notes(&db, 1000, 500 * SECOND, &[]).unwrap();
         assert_eq!(all.iter().map(|n| n.title.as_str()).collect::<Vec<_>>(), ["Jan", "Ola", "{who}", "{who}"]);
+    }
+
+    #[test]
+    fn updated_toast_and_distinct_messages_are_new() {
+        let first = Note { id: 1, app: "Discord".into(), aumid: "Discord".into(), title: "Channel".into(), body: "Hi".into(), at: 100, face: None, link: None, source: None, tray: None };
+        let second = Note { id: 2, ..first.clone() };
+        let changed = Note { body: "Updated".into(), ..first.clone() };
+        assert_eq!(new_ids(std::slice::from_ref(&first), &[first.clone(), second.clone()]), [2]);
+        assert_eq!(new_ids(std::slice::from_ref(&first), &[changed, second]), [1, 2]);
+        assert!(new_ids(std::slice::from_ref(&first), std::slice::from_ref(&first)).is_empty());
     }
 
     #[test]

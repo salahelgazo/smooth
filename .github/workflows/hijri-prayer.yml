@@ -22,6 +22,8 @@ jobs:
         run: cargo test --locked -p smooth-core
       - name: Build Windows x64
         run: cargo build --locked --release -p smooth-shell
+      - name: Test Windows notification handling
+        run: cargo test --locked --release -p smooth-platform --lib notify::tests
       - name: Verify binary and create package
         shell: bash
         run: |
@@ -53,4 +55,4 @@ jobs:
           TARGET: ${{ github.sha }}
         run: |
           (cd out && sha256sum -c SHA256SUMS.txt)
-          gh release create "$RELEASE_TAG" out/smooth.exe out/SHA256SUMS.txt --target "$TARGET" --title "Smooth - Hijri and Prayer (Windows x64)" --notes "Custom build from this fork. Includes the civil Hijri calendar and estimated offline Egyptian prayer times. Source code is available at this release tag. Try with --try before replacing the Windows taskbar."
+          gh release create "$RELEASE_TAG" out/smooth.exe out/SHA256SUMS.txt --target "$TARGET" --title "Smooth - Hijri and Prayer (Windows x64)" --notes "Update: inline prayer countdown with seconds, Arabic/English civil Hijri date, and queued notifications including updated toasts. Estimated offline Egyptian prayer times. Close Smooth and replace only smooth.exe in its existing folder to retain your settings. Keep Windows Notification Center enabled and turn off Windows notification banners. Source code is available at this release tag."

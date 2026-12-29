@@ -31,18 +31,27 @@ impl City {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum HijriLanguage {
+    #[default]
+    English,
+    Arabic,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub city: City,
     pub show_hijri: bool,
+    pub hijri_language: HijriLanguage,
     pub hijri_adjustment: i32,
     /// Minute corrections for Fajr, Dhuhr, Asr, Maghrib, Isha.
     pub adjustments: [i64; 5],
 }
 impl Default for Settings {
     fn default() -> Self {
-        Self { city: City::Alexandria, show_hijri: true, hijri_adjustment: 0, adjustments: [0; 5] }
+        Self { city: City::Alexandria, show_hijri: true, hijri_language: HijriLanguage::English, hijri_adjustment: 0, adjustments: [0; 5] }
     }
 }
 
@@ -96,12 +105,16 @@ impl Settings {
 }
 
 pub fn remaining(seconds: i64) -> String {
-    let m = seconds.max(0).saturating_add(59) / 60;
-    format!("{:02}:{:02}", m / 60, m % 60)
+    let s = seconds.max(0);
+    format!("{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
 }
 
 /// Arithmetic Hijri date, not an official moon-sighting calendar.
 pub fn hijri(date: Date, adjustment: i32) -> String {
+    hijri_in(date, adjustment, HijriLanguage::English)
+}
+
+pub fn hijri_in(date: Date, adjustment: i32, language: HijriLanguage) -> String {
     let n = date.days() - Date::new(622, 7, 19).days() + adjustment.clamp(-2, 2) as i64;
     if n < 0 {
         return "—".into();
@@ -117,7 +130,17 @@ pub fn hijri(date: Date, adjustment: i32) -> String {
         d -= length;
         m += 1;
     }
-    format!("{:02}/{:02}/{y} AH", d + 1, m)
+    let number = format!("{:02}/{:02}/{y}", d + 1, m);
+    match language {
+        HijriLanguage::English => format!("{number} AH"),
+        HijriLanguage::Arabic => {
+            let digits: String = number.chars().map(|c| match c {
+                '0'..='9' => char::from_u32('٠' as u32 + c as u32 - '0' as u32).unwrap_or(c),
+                _ => c,
+            }).collect();
+            format!("{digits} هـ")
+        }
+    }
 }
 
 #[cfg(test)]
@@ -125,6 +148,8 @@ mod tests {
     use super::*;
     #[test]
     fn hijri_epoch_and_month_rollover() {
+        assert_eq!(hijri_in(Date::new(2024, 7, 8), 0, HijriLanguage::Arabic), "٠١/٠١/١٤٤٦ هـ");
+        assert_eq!(serde_json::from_str::<Settings>(r#"{"city":"cairo","show_hijri":true}"#).unwrap().hijri_language, HijriLanguage::English);
         assert_eq!(hijri(Date::new(622, 7, 19), 0), "01/01/1 AH");
         assert_eq!(hijri(Date::new(622, 8, 18), 0), "01/02/1 AH");
         assert_eq!(hijri(Date::new(2024, 7, 8), 0), "01/01/1446 AH");
@@ -149,6 +174,8 @@ mod tests {
                 assert_eq!(egypt_date(times[2].1), d);
             }
         }
-        assert_eq!(remaining(3601), "01:01");
+        assert_eq!(remaining(3601), "01:00:01");
+        assert_eq!(remaining(59), "00:00:59");
+        assert_eq!(remaining(-1), "00:00:00");
     }
 }

@@ -703,7 +703,8 @@ impl App {
             self.cancel(Tick::Stats);
             self.looks = 0;
         }
-        if !(self.st.cfg.status.seconds && self.st.cfg.status.shows(Symbol::Clock) && self.shows(|i| i == Island::Status)) {
+        if !(self.st.cfg.status.seconds && self.st.cfg.status.shows(Symbol::Clock) && self.shows(|i| i == Island::Status)
+            || self.shows(|i| i == Island::Prayer) || widget == Some(Island::Prayer)) {
             self.cancel(Tick::Clock);
         } else if !self.waiting(Tick::Clock) {
             self.after(Tick::Clock, 0);
@@ -741,6 +742,7 @@ impl App {
         let light = self.tells_brightness();
         smooth_platform::indicator::replace(light, || self.link.post(Msg::Brightness));
         // When does what the pill shows run out?
+        self.next_notification();
         let now = Instant::now();
         let st = &self.st;
         let ends = [
@@ -836,6 +838,7 @@ impl App {
                 if self.st.toast.as_ref().is_some_and(|t| t.until <= now) {
                     self.st.toast = None;
                 }
+                self.next_notification();
                 if self.st.code.as_ref().is_some_and(|c| c.until <= now) {
                     self.st.code = None;
                     if self.soft && self.panel() == Some(&What::Code) {
@@ -2582,17 +2585,47 @@ impl App {
     pub fn quiet(&self) -> bool {
         self.st.cfg.alerts.do_not_disturb || self.st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none())
     }
+    /// Show each notification in order instead of overwriting an unread one.
+    fn next_notification(&mut self) {
+        if !self.st.cfg.alerts.in_pill || self.quiet() {
+            self.st.pending_toasts.clear();
+            return;
+        }
+        if self.st.toast.is_some() {
+            return;
+        }
+        while let Some(note) = self.st.pending_toasts.pop_front() {
+            if self.st.cfg.alerts.muted.contains(&note.aumid) {
+                continue;
+            }
+            let secs = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
+            self.st.toast = Some(Toast { note, until: Instant::now() + secs, to: To::Sender });
+            self.dirty |= topic::NOTES;
+            break;
+        }
+    }
     /// Let the pill say something.
     pub fn toast(&mut self, n: notify::Note) {
         // The same thing said twice: by a program and by the phone, or as a balloon that Windows
         // turns into a notification.
-        let text = format!("{}\n{}", n.title, n.body);
-        let again = self.said.0 == text && self.said.1.elapsed() < Duration::from_secs(4);
-        if again && n.tray.is_some() && self.st.toast.as_ref().is_some_and(|t| self.st.same_message(&n, &t.note)) {
-            // Windows was faster, but only the program itself says who wants to know about a click.
-            self.st.toast.as_mut().unwrap().note.tray = n.tray.clone();
+        let key = format!("{}\n{}\n{}\n{}\n{}", n.aumid, n.id, n.at, n.title, n.body);
+        let again = self.said.0 == key && self.said.1.elapsed() < Duration::from_secs(4);
+        // Match a native notification to a tray balloon, not two distinct native messages
+        // with identical text (for example two Discord messages).
+        let duplicate = |other: &notify::Note| (n.id == 0 || other.id == 0) && self.st.same_message(&n, other);
+        if self.st.toast.as_ref().is_some_and(|t| duplicate(&t.note)) {
+            if n.tray.is_some() {
+                self.st.toast.as_mut().unwrap().note.tray = n.tray.clone();
+            }
+            return;
         }
-        self.said = (text, Instant::now());
+        if let Some(i) = self.st.pending_toasts.iter().position(duplicate) {
+            if n.tray.is_some() {
+                self.st.pending_toasts[i].tray = n.tray.clone();
+            }
+            return;
+        }
+        self.said = (key, Instant::now());
         if again || self.told_by_shot(&n.aumid) {
             return;
         }
@@ -2600,7 +2633,6 @@ impl App {
         if self.st.cfg.alerts.agents != Agents::Off && self.st.t3().is_some_and(|a| a.id == self.st.sender(&n)) {
             return;
         }
-        let secs = Duration::from_secs(self.st.cfg.alerts.seconds as u64);
         if self.st.cfg.alerts.codes {
             if let Some(d) = smooth_core::codes::find(&format!("{}\n{}", n.title, n.body)) {
                 let from = if n.title.is_empty() { n.app.clone() } else { n.title.clone() };
@@ -2611,8 +2643,8 @@ impl App {
             }
         }
         if self.st.cfg.alerts.in_pill && !self.quiet() {
-            self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
-            self.dirty |= topic::NOTES;
+            self.st.pending_toasts.push_back(n);
+            self.next_notification();
         }
     }
     /// A message of our own.
@@ -2950,6 +2982,7 @@ impl App {
             self.to.notes(notify::Cmd::Stop);
             self.to.notes = now.reads_notifications().then(|| notify::start(self.link.post(Msg::Notes)));
             self.st.notes.clear();
+            self.st.pending_toasts.clear();
             self.st.notes_denied = false;
         }
         if was.status.keyboard != now.status.keyboard {

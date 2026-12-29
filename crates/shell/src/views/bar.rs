@@ -460,7 +460,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 return;
             }
             let long = smooth_core::i18n::long_date(day);
-            let hijri = prayer::hijri(day, st.cfg.prayer.hijri_adjustment);
+            let hijri = prayer::hijri_in(day, st.cfg.prayer.hijri_adjustment, st.cfg.prayer.hijri_language);
             let dual_date = st.cfg.prayer.show_hijri && !date.is_empty();
             let tip = if dual_date { format!("{} · {}", smooth_core::i18n::capital(&long), hijri) } else { smooth_core::i18n::capital(&long) };
             chunk(f, tr("Home"), format!("{tip}, {}", st.clock(minutes(st.now))), Some(tip), Act::Toggle(What::Home), &mut |f| {
@@ -504,11 +504,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             let left = prayer::remaining(t - now);
             f.icon(g::CLOCK, 16.0, c.accent);
             f.gap(7.0);
-            let w = prayer::NAMES.iter().map(|name| f.wide(name, 12.0, 600)).fold(f.wide("88:88", 13.0, 600), f32::max).ceil() + 3.0;
-            f.add(w, |ui, r| {
-                ui.center(prayer::NAMES[i], rect(r.x, r.cy() - 17.0, r.w, 16.0), 12.0, 600, c.text);
-                ui.center(&left, rect(r.x, r.cy(), r.w, 17.0), 13.0, 600, c.accent);
-            });
+            let w = prayer::NAMES.iter().map(|name| f.wide(name, 12.0, 600)).fold(0.0, f32::max).ceil() + 2.0;
+            f.add(w, |ui, r| ui.center(prayer::NAMES[i], r, 12.0, 600, c.text));
+            f.gap(7.0);
+            f.sized(&left, "88:88:88", 13.0, 600, c.accent);
         }
         Island::Memory => {
             let s = &st.stats;

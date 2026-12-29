@@ -538,6 +538,8 @@ fn islands(l: &mut List) {
     l.select(tr("Date"), "", &date_name(st, cfg.status.date), widest, Menu::Date);
     l.toggle("Hijri date", "Beside the Gregorian date", cfg.prayer.show_hijri, |c| c.prayer.show_hijri ^= true);
     if cfg.prayer.show_hijri {
+        use smooth_core::prayer::HijriLanguage;
+        l.pick("Hijri language", "", picks!(cfg.prayer.hijri_language, prayer.hijri_language; "English" => HijriLanguage::English, "العربية" => HijriLanguage::Arabic));
         l.pick("Hijri adjustment", "Match the local moon-sighting date", picks!(cfg.prayer.hijri_adjustment, prayer.hijri_adjustment; "-1" => -1, "0" => 0, "+1" => 1));
     }
     if clock && cfg.status.date != DateShows::Off {
@@ -733,7 +735,8 @@ fn alerts(l: &mut List) {
     if st.notes_denied {
         l.button(tr("Windows is not sharing notifications"), tr("Allow access in Windows settings"), tr("Open settings"), Act::Url("ms-settings:privacy-notifications".into()));
     }
-    l.button(tr("Windows shows its own banners too"), tr("You can switch them off there"), tr("Open settings"), Act::Url("ms-settings:notifications".into()));
+    l.button("Windows notification banners", "Turn off app banners; keep Notification center on", tr("Open settings"), Act::Url("ms-settings:notifications".into()));
+    l.note("For Discord, enable Desktop Notifications in Discord and keep Windows notifications enabled. To avoid Windows pop-ups for all apps, use Windows Do not disturb with no priority exceptions. Keep Smooth Do not disturb off.");
 }
 
 fn keys(l: &mut List) {
